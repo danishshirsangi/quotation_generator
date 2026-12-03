@@ -9,7 +9,7 @@ create or replace function public.save_quotation_keep_latest_10(
 returns uuid
 language plpgsql
 security invoker
-set search_path = ''
+set search_path = public, pg_temp
 as $$
 declare
   current_user_id uuid := auth.uid();
@@ -80,7 +80,7 @@ begin
       raise exception 'Negative values are not permitted for plant: %', plant_name;
     end if;
 
-    if coalesce(item->>'approved', 'false') <> 'true' then
+    if coalesce(item->>'approved', 'true') = 'false' then
       raise exception 'Review and approve every plant row before saving: %', plant_name;
     end if;
 
