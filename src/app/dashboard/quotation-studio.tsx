@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine, Bot, Check, ChevronRight, CircleAlert, ClipboardList,
   CloudUpload, FileImage, FilePlus2, FileText, History, Leaf, LoaderCircle,
@@ -102,16 +102,16 @@ function downloadQuotationPdf(quotation: Quotation) {
   doc.setFont("helvetica", "normal"); doc.text(quotation.date, margin + 137, y + 5.8);
   y += 14;
 
-  const col = [16, 91, 121, 145, 178, 194];
+  const col = [16, 30, 120, 145, 163, 194];
   const headerH = 8, rowH = 8;
   const drawHeader = () => {
     doc.setFillColor(...green); doc.rect(margin, y, contentW, headerH, "F");
     doc.setTextColor(255,255,255); doc.setFont("helvetica", "bold"); doc.setFontSize(8);
-    doc.text("Sr. No.", col[0], y + 5.3);
-    doc.text("Plant Name", col[1], y + 5.3);
-    doc.text("Rate (INR)", col[2], y + 5.3, { align: "right" });
-    doc.text("Qty.", col[3], y + 5.3, { align: "right" });
-    doc.text("Amount (INR)", col[5], y + 5.3, { align: "right" });
+    doc.text("Sr. No.", col[0] + 2, y + 5.3);
+    doc.text("Plant Name", col[1] + 2, y + 5.3);
+    doc.text("Rate (INR)", col[3] - 2, y + 5.3, { align: "right" });
+    doc.text("Qty.", col[4] - 2, y + 5.3, { align: "right" });
+    doc.text("Amount (INR)", col[5] - 2, y + 5.3, { align: "right" });
     y += headerH;
   };
   drawHeader();
@@ -219,7 +219,11 @@ export default function QuotationStudio({ userEmail }: Props) {
         if (recalculate && (Object.prototype.hasOwnProperty.call(patch, "quantity") || Object.prototype.hasOwnProperty.call(patch, "rate"))) {
           next.amount = lineCalculation(next);
         }
-        if (Object.keys(patch).some(key => key !== "approved")) next.approved = isReview ? false : true;
+        const hasExplicitApproval = Object.prototype.hasOwnProperty.call(patch, "approved");
+        const hasExplicitResolution = Object.prototype.hasOwnProperty.call(patch, "discrepancyAcknowledged");
+        const changedValue = Object.keys(patch).some(key => key !== "approved" && key !== "discrepancyAcknowledged");
+        if (changedValue && !hasExplicitResolution) next.discrepancyAcknowledged = false;
+        if (changedValue && !hasExplicitApproval) next.approved = isReview ? false : true;
         return next;
       }),
     }));
@@ -269,13 +273,17 @@ export default function QuotationStudio({ userEmail }: Props) {
   function acceptCalculatedAmount(id: string) {
     const item = quotation.items.find(row => row.id === id);
     if (!item) return;
-    updateItem(id, { amount: lineCalculation(item), approved: true });
+    updateItem(id, { amount: lineCalculation(item), approved: true, discrepancyAcknowledged: true });
   }
 
   function retainWrittenAmount(id: string) {
     const item = quotation.items.find(row => row.id === id);
     if (!item) return;
-    updateItem(id, { amount: item.handwrittenAmount ?? item.amount, approved: true });
+    updateItem(id, { amount: item.handwrittenAmount ?? item.amount, approved: true, discrepancyAcknowledged: true });
+  }
+
+  function acceptAsEnteredAmount(id: string) {
+    updateItem(id, { approved: true, discrepancyAcknowledged: true });
   }
 
   function addItem() {
@@ -440,7 +448,7 @@ export default function QuotationStudio({ userEmail }: Props) {
                             <td>{view === "review" ? <span className={mismatch || item.approved === false ? "pill warn" : "pill"}>{mismatch ? "Mismatch" : item.approved === false ? "Review" : "Checked"}</span> : <span className="pill">Ready</span>}</td>
                             <td><button className="icon-button" title="Remove row" onClick={()=>removeItem(item.id)}><Trash2 size={14}/></button></td>
                           </tr>
-                          {mismatch && <tr><td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b>{item.confidence !== null && item.confidence !== undefined ? ` · AI confidence ${Math.round(item.confidence*100)}%` : ""}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button><button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button></div></div></td></tr>}
+                          {mismatch && <tr><td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b>{item.confidence !== null && item.confidence !== undefined ? ` · AI confidence ${Math.round(item.confidence*100)}%` : ""}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button>{item.handwrittenAmount !== null && item.handwrittenAmount !== undefined && <button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button>}<button className="secondary-button" onClick={()=>acceptAsEnteredAmount(item.id)}>Accept amount as entered</button></div></div></td></tr>}
                           {view === "review" && !mismatch && <tr><td colSpan={6}><button className={item.approved ? "secondary-button" : "primary-button"} onClick={()=>updateItem(item.id,{approved:!item.approved})}>{item.approved ? <Check size={13}/> : null}{item.approved ? "Reviewed" : "Mark row reviewed"}</button>{item.confidence !== null && item.confidence !== undefined && <span className="muted" style={{fontSize:10,marginLeft:8}}>AI confidence {Math.round(item.confidence*100)}%</span>}</td></tr>}
                         </Fragment>;
                       })}</tbody>
