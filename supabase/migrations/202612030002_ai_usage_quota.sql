@@ -32,8 +32,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  if p_daily_limit < 1 or p_daily_limit > 100 then
-    raise exception 'Invalid extraction quota';
+  if p_daily_limit is distinct from 15 then
+    raise exception 'The daily extraction limit is fixed at 15';
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(current_user_id::text || ':ai:' || current_day::text, 0));
