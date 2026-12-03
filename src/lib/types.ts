@@ -8,6 +8,7 @@ export type QuotationItem = {
   confidence?: number | null;
   note?: string;
   approved?: boolean;
+  discrepancyAcknowledged?: boolean;
 };
 
 export type CompanyDetails = {
