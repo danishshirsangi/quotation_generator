@@ -96,9 +96,9 @@ Deno.serve(async (request: Request) => {
     }
   }
   // Legacy anon keys remain a compatibility fallback while projects migrate to publishable keys.
-  const apiKey = Deno.env.get("SUPABASE_ANON_KEY")
-    ?? publishableKey
-    ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const apiKey = publishableKey
+    ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")
+    ?? Deno.env.get("SUPABASE_ANON_KEY");
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!supabaseUrl || !apiKey) return jsonResponse({ error: "Supabase function environment is not configured." }, 500);
   if (!geminiKey) return jsonResponse({ error: "AI extraction is not configured. Add GEMINI_API_KEY to Supabase function secrets." }, 503);
