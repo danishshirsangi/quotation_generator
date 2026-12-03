@@ -3,13 +3,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine, Bot, Check, ChevronRight, CircleAlert, ClipboardList,
-  CloudUpload, FileImage, FilePlus2, FileText, History, Leaf, LoaderCircle,
+  CloudUpload, FilePlus2, FileText, History, Leaf, LoaderCircle,
   LogOut, Plus, Save, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import type { Quotation, QuotationItem } from "@/lib/types";
 import { DEFAULT_COMPANY } from "@/lib/types";
 import { amountInWords, formatINR, grandTotal, itemHasDiscrepancy, lineCalculation, plantSubtotal } from "@/lib/quotation";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 
 type Props = { userEmail: string };
 type HistoryRow = { id: string; headline: string; project: string; customer_name: string; quotation_date: string; total_amount: number; quotation_data: Quotation; created_at: string };
@@ -30,11 +31,18 @@ const blankQuotation = (): Quotation => ({
 });
 const numberValue = (value: string) => value.trim() === "" ? null : Number(value);
 const moneyLabel = (value: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value);
+const formatQuotationDate = (value: string) => {
+  if (!value) return "—";
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit", month: "long", year: "numeric", timeZone: "UTC",
+  }).format(parsed);
+};
 
 function QuotationPreview({ quotation }: { quotation: Quotation }) {
   const subtotal = plantSubtotal(quotation.items);
   const total = grandTotal(quotation);
-  const heading = quotation.headline.trim() || (quotation.project ? `QUOTATION – ${quotation.project}` : "QUOTATION");
+  const heading = quotation.headline.trim() ? `QUOTATION – ${quotation.headline.trim()}` : (quotation.project ? `QUOTATION – ${quotation.project}` : "QUOTATION");
   return (
     <div className="preview-paper" id="quotation-preview">
       <div className="preview-company">{quotation.company.name || DEFAULT_COMPANY.name}</div>
@@ -42,8 +50,9 @@ function QuotationPreview({ quotation }: { quotation: Quotation }) {
       <div className="preview-title">{heading.toUpperCase()}</div>
       <div className="preview-meta">
         <span><b>Project:</b> {quotation.project || "—"}{quotation.customerName ? ` · ${quotation.customerName}` : ""}</span>
-        <span style={{ textAlign: "right" }}><b>Date:</b> {quotation.date}</span>
+        <span style={{ textAlign: "right" }}><b>Date:</b> {formatQuotationDate(quotation.date)}</span>
       </div>
+      {(quotation.customerName || quotation.customerAddress) && <div style={{ fontSize: "8px", margin: "0 0 9px", color: "#404a43" }}><b>Customer:</b> {quotation.customerName || "—"}{quotation.customerAddress ? ` · ${quotation.customerAddress}` : ""}</div>}
       <table>
         <thead><tr><th style={{ width: "8%" }}>Sr. No.</th><th>Plant Name</th><th style={{ textAlign: "right" }}>Rate (INR)</th><th style={{ textAlign: "right" }}>Qty.</th><th style={{ textAlign: "right" }}>Amount (INR)</th></tr></thead>
         <tbody>
@@ -90,7 +99,7 @@ function downloadQuotationPdf(quotation: Quotation) {
   doc.text(`${quotation.company.address} | Phone: ${quotation.company.phone} | Email: ${quotation.company.email}`, pageW / 2, y, { align: "center" }); y += 11;
 
   doc.setTextColor(...green); doc.setFont("helvetica", "bold"); doc.setFontSize(12);
-  const title = (quotation.headline || `QUOTATION – ${quotation.project}`).toUpperCase();
+  const title = (quotation.headline ? `QUOTATION – ${quotation.headline}` : `QUOTATION – ${quotation.project}`).toUpperCase();
   const titleLines = doc.splitTextToSize(title, contentW);
   doc.text(titleLines, pageW / 2, y, { align: "center" }); y += titleLines.length * 5 + 5;
 
@@ -99,8 +108,14 @@ function downloadQuotationPdf(quotation: Quotation) {
   doc.text("Project:", margin + 3, y + 5.8); doc.setFont("helvetica", "normal");
   doc.text(doc.splitTextToSize(quotation.project + (quotation.customerName ? ` - ${quotation.customerName}` : ""), 92)[0] || "—", margin + 20, y + 5.8);
   doc.setFont("helvetica", "bold"); doc.text("Date:", margin + 124, y + 5.8);
-  doc.setFont("helvetica", "normal"); doc.text(quotation.date, margin + 137, y + 5.8);
+  doc.setFont("helvetica", "normal"); doc.text(formatQuotationDate(quotation.date), margin + 137, y + 5.8);
   y += 14;
+  if (quotation.customerName || quotation.customerAddress) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(50, 55, 50);
+    const customerText = doc.splitTextToSize(`Customer: ${quotation.customerName || "—"}${quotation.customerAddress ? ` | ${quotation.customerAddress}` : ""}`, contentW);
+    doc.text(customerText, margin, y);
+    y += customerText.length * 4 + 4;
+  }
 
   const col = [16, 30, 120, 145, 163, 194];
   const headerH = 8, rowH = 8;
@@ -178,7 +193,11 @@ export default function QuotationStudio({ userEmail }: Props) {
   const subtotal = useMemo(() => plantSubtotal(quotation.items), [quotation.items]);
   const total = useMemo(() => grandTotal(quotation), [quotation]);
   const discrepancies = quotation.items.filter(itemHasDiscrepancy);
-  const incompleteItems = quotation.items.filter(item => !item.plantName.trim() || item.quantity === null || item.rate === null || item.amount === null);
+  const incompleteItems = quotation.items.filter(item => {
+    if (!item.plantName.trim()) return true;
+    const allPricingBlank = item.quantity === null && item.rate === null && item.amount === null;
+    return !allPricingBlank && (item.quantity === null || item.rate === null || item.amount === null);
+  });
   const allRowsReviewed = quotation.items.every(item => item.approved !== false);
   const isReview = view === "review";
 
@@ -195,10 +214,14 @@ export default function QuotationStudio({ userEmail }: Props) {
   async function loadHistory() {
     setLoadingHistory(true);
     try {
-      const response = await fetch("/api/quotations", { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load quotation history.");
-      setHistory(data.quotations || []);
+      const supabase = createSupabaseClient();
+      const { data, error: queryError } = await supabase
+        .from("quotations")
+        .select("id, headline, project, customer_name, quotation_date, total_amount, quotation_data, created_at")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (queryError) throw queryError;
+      setHistory((data || []) as HistoryRow[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load history.");
     } finally { setLoadingHistory(false); }
@@ -244,15 +267,25 @@ export default function QuotationStudio({ userEmail }: Props) {
     setError(""); setWarnings([]);
     setSourceFile(file);
     if (sourcePreview) URL.revokeObjectURL(sourcePreview);
-    setSourcePreview(file.type.startsWith("image/") ? URL.createObjectURL(file) : "");
+    setSourcePreview(URL.createObjectURL(file));
   }
 
   async function extractDocument() {
     if (!sourceFile) { setError("Choose a handwritten image or PDF first."); return; }
     setBusy(true); setError("");
     try {
+      const supabase = createSupabaseClient();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session) throw new Error("Your login session has expired. Please sign in again.");
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const publicKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!supabaseUrl || !publicKey) throw new Error("Supabase is not configured. Add the public project URL and anon key.");
       const body = new FormData(); body.append("file", sourceFile);
-      const response = await fetch("/api/extract", { method: "POST", body });
+      const response = await fetch(`${supabaseUrl}/functions/v1/extract`, {
+        method: "POST",
+        headers: { apikey: publicKey, Authorization: `Bearer ${session.access_token}` },
+        body,
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Document extraction failed.");
       const extracted = data.extracted as Partial<Quotation>;
@@ -287,7 +320,9 @@ export default function QuotationStudio({ userEmail }: Props) {
   }
 
   function addItem() {
-    setQuotation(current => ({ ...current, items: [...current.items, emptyItem()] }));
+    const item = emptyItem();
+    if (view === "review") item.approved = false;
+    setQuotation(current => ({ ...current, items: [...current.items, item] }));
   }
 
   function removeItem(id: string) {
@@ -297,11 +332,17 @@ export default function QuotationStudio({ userEmail }: Props) {
   async function saveQuotation() {
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/quotations", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(quotation),
+      const supabase = createSupabaseClient();
+      const { data: savedId, error: saveError } = await supabase.rpc("save_quotation_keep_latest_10", {
+        p_headline: quotation.headline,
+        p_project: quotation.project,
+        p_customer_name: quotation.customerName,
+        p_quotation_date: quotation.date,
+        p_total_amount: total,
+        p_quotation_data: quotation,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not save quotation.");
+      if (saveError) throw saveError;
+      if (!savedId) throw new Error("The database did not return a quotation ID.");
       await loadHistory();
       setToast("Saved to your latest 10 quotations.");
       return true;
@@ -309,6 +350,13 @@ export default function QuotationStudio({ userEmail }: Props) {
       setError(e instanceof Error ? e.message : "Could not save quotation.");
       return false;
     } finally { setBusy(false); }
+  }
+
+  function clearSourceDocument() {
+    if (sourcePreview) URL.revokeObjectURL(sourcePreview);
+    setSourcePreview("");
+    setSourceFile(null);
+    if (fileInput.current) fileInput.current.value = "";
   }
 
   async function downloadPdf(saveFirst: boolean) {
@@ -322,15 +370,16 @@ export default function QuotationStudio({ userEmail }: Props) {
       if (!saved) return;
     }
     downloadQuotationPdf(quotation);
+    clearSourceDocument();
     setToast(saveFirst ? "Quotation downloaded and saved." : "Quotation PDF downloaded.");
   }
 
   async function deleteQuotation(id: string) {
     if (!window.confirm("Delete this quotation permanently?")) return;
     try {
-      const response = await fetch(`/api/quotations/${id}`, { method: "DELETE" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Delete failed.");
+      const supabase = createSupabaseClient();
+      const { error: deleteError } = await supabase.from("quotations").delete().eq("id", id);
+      if (deleteError) throw deleteError;
       setHistory(current => current.filter(row => row.id !== id));
       setToast("Quotation deleted.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not delete quotation."); }
@@ -343,8 +392,7 @@ export default function QuotationStudio({ userEmail }: Props) {
   }
 
   async function signOut() {
-    const { createClient } = await import("@/lib/supabase/client");
-    const supabase = createClient();
+    const supabase = createSupabaseClient();
     await supabase.auth.signOut();
     window.location.href = "/login";
   }
@@ -404,7 +452,7 @@ export default function QuotationStudio({ userEmail }: Props) {
                 <p>JPG, PNG, WEBP or PDF · Maximum 12 MB</p>
                 <span className="secondary-button"><Upload size={14}/> Choose file</span>
               </label>
-              {sourcePreview && <div style={{marginTop:16,display:"flex",gap:14,alignItems:"center"}}><img src={sourcePreview} alt="Handwritten source preview" style={{width:100,height:118,objectFit:"contain",border:"1px solid #e2e9e3",borderRadius:8,background:"#f8faf8"}}/><div><b style={{fontSize:12}}>Source preview</b><p className="muted" style={{fontSize:11}}>Keep this original visible while reviewing extracted plant names and figures.</p><button className="secondary-button" onClick={()=>{setSourceFile(null);setSourcePreview("");if(fileInput.current)fileInput.current.value="";}}><Trash2 size={13}/> Remove file</button></div></div>}
+              {sourcePreview && <div style={{marginTop:16,display:"flex",gap:14,alignItems:"center"}}>{sourceFile?.type === "application/pdf" ? <div style={{width:130,height:118,border:"1px solid #e2e9e3",borderRadius:8,overflow:"hidden"}}><iframe src={sourcePreview} title="PDF source preview" style={{width:260,height:236,transform:"scale(.5)",transformOrigin:"top left",border:0}}/></div> : <img src={sourcePreview} alt="Handwritten source preview" style={{width:100,height:118,objectFit:"contain",border:"1px solid #e2e9e3",borderRadius:8,background:"#f8faf8"}}/>}<div><b style={{fontSize:12}}>Source preview</b><p className="muted" style={{fontSize:11}}>Keep this original visible while reviewing extracted plant names and figures.</p><button className="secondary-button" onClick={()=>{setSourceFile(null);setSourcePreview("");if(fileInput.current)fileInput.current.value="";}}><Trash2 size={13}/> Remove file</button></div></div>}
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginTop:18,flexWrap:"wrap"}}><span className="muted" style={{fontSize:11}}>The source file is processed for extraction and is not saved as quotation history.</span><button className="primary-button" disabled={!sourceFile || busy} onClick={extractDocument}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={15}/>} {busy ? "Extracting details..." : "Extract with AI"}</button></div>
             </section>
             <div className="settings-note"><b>Human verification is required.</b> AI may misread handwriting. We will highlight low-confidence rows and amount mismatches, and will not silently correct handwritten figures.</div>
@@ -414,7 +462,7 @@ export default function QuotationStudio({ userEmail }: Props) {
             <div className="page-heading"><div><div className="kicker">{view === "review" ? "REVIEW BEFORE GENERATING" : "QUOTATION BUILDER"}</div><h1>{view === "review" ? "Verify extracted information" : "Build your quotation"}</h1><p>{view === "review" ? "Check the values against the handwritten source. Resolve all issues and approve every row." : "Add customer details and plant items. The preview updates as you make changes."}</p></div><button className="secondary-button" onClick={()=>setView(view === "review" ? "ai" : "home")}><X size={14}/> Exit</button></div>
             {view === "review" && <section className="panel" style={{marginBottom:16}}>
               <div className="panel-head"><div><h2><Bot size={17} style={{display:"inline",verticalAlign:"middle",marginRight:7}}/>AI extraction review</h2><p>{sourceFile?.name || "Uploaded source"} · Please compare the transcription with the original handwriting.</p></div><span className={warnings.length || discrepancies.length ? "pill warn" : "pill"}>{warnings.length + discrepancies.length} issue(s) to check</span></div>
-              {sourcePreview && <img src={sourcePreview} alt="Original handwritten source" style={{maxHeight:210,maxWidth:"100%",objectFit:"contain",border:"1px solid #e1e8e2",borderRadius:8,marginBottom:12}}/>}
+              {sourcePreview && (sourceFile?.type === "application/pdf" ? <iframe src={sourcePreview} title="Original handwritten PDF" style={{width:"100%",height:300,border:"1px solid #e1e8e2",borderRadius:8,marginBottom:12}}/> : <img src={sourcePreview} alt="Original handwritten source" style={{maxHeight:210,maxWidth:"100%",objectFit:"contain",border:"1px solid #e1e8e2",borderRadius:8,marginBottom:12}}/>)}
               {warnings.map((warning,index)=><div className="review-issue" key={index}><CircleAlert size={14} style={{display:"inline",verticalAlign:"middle",marginRight:6}}/>{warning}</div>)}
               {!warnings.length && !discrepancies.length && <p className="form-success">No extraction warnings returned. Still verify each plant row against the original.</p>}
             </section>}
