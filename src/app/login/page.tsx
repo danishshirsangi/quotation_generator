@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Leaf, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
@@ -12,7 +12,34 @@ function authCallbackUrl() {
 
 export default function LoginPage() {
   const router = useRouter();
+  const [checkingSession, setCheckingSession] = useState(true);
   const [mode, setMode] = useState<"login" | "register">("login");
+
+  useEffect(() => {
+    const supabase = createClient();
+    let active = true;
+
+    // Do not show the login form to users who already have a valid session.
+    supabase.auth.getUser().then(({ data, error }) => {
+      if (!active) return;
+      if (!error && data.user) {
+        router.replace("/dashboard/");
+      } else {
+        setCheckingSession(false);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session?.user) {
+        router.replace("/dashboard/");
+      }
+    });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [router]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,6 +103,15 @@ export default function LoginPage() {
     } finally {
       setResending(false);
     }
+  }
+
+  if (checkingSession) {
+    return <main className="auth-shell"><section className="auth-card" style={{ textAlign: "center" }}>
+      <div className="brand-mark" style={{ margin: "0 auto 18px" }}><Leaf size={22} /></div>
+      <h1>Checking your session</h1>
+      <p className="muted auth-intro">Please wait while we securely check your sign-in…</p>
+      <LoaderCircle className="spin" size={20} />
+    </section></main>;
   }
 
   return <main className="auth-shell"><section className="auth-card">
