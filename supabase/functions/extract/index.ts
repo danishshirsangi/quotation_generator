@@ -85,12 +85,25 @@ Deno.serve(async (request: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const publishableKeysRaw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  let publishableKey: string | undefined;
+  if (publishableKeysRaw) {
+    try {
+      const publishableKeys = JSON.parse(publishableKeysRaw) as Record<string, unknown>;
+      if (typeof publishableKeys.default === "string") publishableKey = publishableKeys.default;
+    } catch {
+      console.error("Could not parse SUPABASE_PUBLISHABLE_KEYS.");
+    }
+  }
+  // Legacy anon keys remain a compatibility fallback while projects migrate to publishable keys.
+  const apiKey = Deno.env.get("SUPABASE_ANON_KEY")
+    ?? publishableKey
+    ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!supabaseUrl || !anonKey) return jsonResponse({ error: "Supabase function environment is not configured." }, 500);
+  if (!supabaseUrl || !apiKey) return jsonResponse({ error: "Supabase function environment is not configured." }, 500);
   if (!geminiKey) return jsonResponse({ error: "AI extraction is not configured. Add GEMINI_API_KEY to Supabase function secrets." }, 503);
 
-  const supabase = createClient(supabaseUrl, anonKey, {
+  const supabase = createClient(supabaseUrl, apiKey, {
     global: { headers: { Authorization: authorization } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
