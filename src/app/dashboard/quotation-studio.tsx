@@ -216,7 +216,7 @@ export default function QuotationStudio({ userEmail }: Props) {
       items: current.items.map(item => {
         if (item.id !== id) return item;
         const next = { ...item, ...patch };
-        if (recalculate && (Object.hasOwn(patch, "quantity") || Object.hasOwn(patch, "rate"))) {
+        if (recalculate && (Object.prototype.hasOwnProperty.call(patch, "quantity") || Object.prototype.hasOwnProperty.call(patch, "rate"))) {
           next.amount = lineCalculation(next);
         }
         if (Object.keys(patch).some(key => key !== "approved")) next.approved = isReview ? false : true;
@@ -431,16 +431,18 @@ export default function QuotationStudio({ userEmail }: Props) {
                       <tbody>{quotation.items.map((item,index)=>{
                         const mismatch = itemHasDiscrepancy(item);
                         const calculated = lineCalculation(item);
-                        return <tr key={item.id}>
-                          <td><input className="plant-input" aria-label={`Plant name row ${index+1}`} value={item.plantName} onChange={e=>updateItem(item.id,{plantName:e.target.value})} placeholder="Plant name"/></td>
-                          <td><input aria-label="Rate" type="number" min="0" step="0.01" value={item.rate ?? ""} onChange={e=>updateItem(item.id,{rate:numberValue(e.target.value)},view !== "review")} placeholder="—"/></td>
-                          <td><input aria-label="Quantity" type="number" min="0" step="1" value={item.quantity ?? ""} onChange={e=>updateItem(item.id,{quantity:numberValue(e.target.value)},view !== "review")} placeholder="—"/></td>
-                          <td><input aria-label="Amount" type="number" min="0" step="0.01" value={item.amount ?? ""} onChange={e=>updateItem(item.id,{amount:numberValue(e.target.value)})} placeholder="—"/></td>
-                          <td>{view === "review" ? <span className={mismatch || item.approved === false ? "pill warn" : "pill"}>{mismatch ? "Mismatch" : item.approved === false ? "Review" : "Checked"}</span> : <span className="pill">Ready</span>}</td>
-                          <td><button className="icon-button" title="Remove row" onClick={()=>removeItem(item.id)}><Trash2 size={14}/></button></td>
-                          {mismatch && <td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b><div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button><button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button></div></div></td>}
-                          {view === "review" && !mismatch && <td colSpan={6}><button className={item.approved ? "secondary-button" : "primary-button"} onClick={()=>updateItem(item.id,{approved:!item.approved})}>{item.approved ? <Check size={13}/> : null}{item.approved ? "Reviewed" : "Mark row reviewed"}</button>{item.confidence !== null && item.confidence !== undefined && <span className="muted" style={{fontSize:10,marginLeft:8}}>AI confidence {Math.round(item.confidence*100)}%</span>}</td>}
-                        </tr>;
+                        return <Fragment key={item.id}>
+                          <tr>
+                            <td><input className="plant-input" aria-label={`Plant name row ${index+1}`} value={item.plantName} onChange={e=>updateItem(item.id,{plantName:e.target.value})} placeholder="Plant name"/></td>
+                            <td><input aria-label="Rate" type="number" min="0" step="0.01" value={item.rate ?? ""} onChange={e=>updateItem(item.id,{rate:numberValue(e.target.value)},view !== "review")} placeholder="—"/></td>
+                            <td><input aria-label="Quantity" type="number" min="0" step="1" value={item.quantity ?? ""} onChange={e=>updateItem(item.id,{quantity:numberValue(e.target.value)},view !== "review")} placeholder="—"/></td>
+                            <td><input aria-label="Amount" type="number" min="0" step="0.01" value={item.amount ?? ""} onChange={e=>updateItem(item.id,{amount:numberValue(e.target.value)})} placeholder="—"/></td>
+                            <td>{view === "review" ? <span className={mismatch || item.approved === false ? "pill warn" : "pill"}>{mismatch ? "Mismatch" : item.approved === false ? "Review" : "Checked"}</span> : <span className="pill">Ready</span>}</td>
+                            <td><button className="icon-button" title="Remove row" onClick={()=>removeItem(item.id)}><Trash2 size={14}/></button></td>
+                          </tr>
+                          {mismatch && <tr><td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b>{item.confidence !== null && item.confidence !== undefined ? ` · AI confidence ${Math.round(item.confidence*100)}%` : ""}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button><button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button></div></div></td></tr>}
+                          {view === "review" && !mismatch && <tr><td colSpan={6}><button className={item.approved ? "secondary-button" : "primary-button"} onClick={()=>updateItem(item.id,{approved:!item.approved})}>{item.approved ? <Check size={13}/> : null}{item.approved ? "Reviewed" : "Mark row reviewed"}</button>{item.confidence !== null && item.confidence !== undefined && <span className="muted" style={{fontSize:10,marginLeft:8}}>AI confidence {Math.round(item.confidence*100)}%</span>}</td></tr>}
+                        </Fragment>;
                       })}</tbody>
                     </table>
                   </div>
