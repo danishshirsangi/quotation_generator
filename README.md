@@ -97,3 +97,8 @@ GitHub Pages and Supabase have free tiers subject to their provider limits and p
 - The Supabase publishable/anon key is public by design; RLS is the data-protection boundary.
 - The save RPC is the only permitted insert route for quotations; it validates row approval, amount reconciliation, totals, and the 10-record retention limit.
 - Keep the extractor's handler-level user verification (`auth.getUser()`) in place. The gateway's `verify_jwt` is disabled solely for compatibility with the modern publishable-key header format.
+
+
+## Rebuild after changing GitHub secrets
+
+The GitHub Pages site is a static export. `NEXT_PUBLIC_*` values are embedded into the browser bundle at build time. After adding or changing `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, or the legacy anon-key secret, trigger the **Deploy quotation studio to GitHub Pages** workflow again from **Actions → Deploy quotation studio to GitHub Pages → Run workflow**, selecting `mybranch`. The previous static deployment will not pick up newly added secrets by itself.
