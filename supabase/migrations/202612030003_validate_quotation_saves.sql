@@ -9,7 +9,7 @@ create or replace function public.save_quotation_keep_latest_10(
 returns uuid
 language plpgsql
 security invoker
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   current_user_id uuid := auth.uid();
