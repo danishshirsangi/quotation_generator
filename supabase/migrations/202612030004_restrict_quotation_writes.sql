@@ -1,6 +1,7 @@
 -- Prevent clients from bypassing the checked save RPC with direct table inserts or updates.
 alter function public.save_quotation_keep_latest_10(text, text, text, date, numeric, jsonb)
-  security definer;
+  security definer
+  set search_path = '';
 
 revoke insert, update on public.quotations from public, anon, authenticated;
 
