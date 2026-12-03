@@ -18,15 +18,17 @@ export default function AuthCallbackPage() {
     const type = params.get("type");
 
     async function completeAuth() {
-      if (code) {
-        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-        if (exchangeError) throw exchangeError;
-      } else if (tokenHash && type) {
+      // Token-hash links work even when the confirmation link opens in another browser
+      // or email-client webview, where the original PKCE verifier is not available.
+      if (tokenHash && type) {
         const { error: verifyError } = await supabase.auth.verifyOtp({
           token_hash: tokenHash,
           type: type as "signup" | "email" | "recovery" | "invite" | "magiclink" | "email_change",
         });
         if (verifyError) throw verifyError;
+      } else if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) throw exchangeError;
       } else {
         throw new Error("The confirmation link is invalid or has expired.");
       }
