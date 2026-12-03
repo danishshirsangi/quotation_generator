@@ -102,3 +102,24 @@ GitHub Pages and Supabase have free tiers subject to their provider limits and p
 ## Rebuild after changing GitHub secrets
 
 The GitHub Pages site is a static export. `NEXT_PUBLIC_*` values are embedded into the browser bundle at build time. After adding or changing `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, or the legacy anon-key secret, trigger the **Deploy quotation studio to GitHub Pages** workflow again from **Actions → Deploy quotation studio to GitHub Pages → Run workflow**, selecting `mybranch`. The previous static deployment will not pick up newly added secrets by itself.
+
+
+## Fix email confirmation links for the static GitHub Pages app
+
+The app supports Supabase PKCE confirmation through a `token_hash` callback. Because GitHub Pages is a static browser-only deployment, a confirmation link that requires the original browser's PKCE verifier can fail when opened from another browser or an email-client webview.
+
+In **Supabase Dashboard → Authentication → Email Templates → Confirm signup**, keep the existing email copy but replace the `{{ .ConfirmationURL }}` link with this link:
+
+```html
+<p>
+  <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email">
+    Confirm email address
+  </a>
+</p>
+```
+
+The app passes its full GitHub Pages callback URL as `emailRedirectTo`, so `{{ .RedirectTo }}` points directly to `https://danishshirsangi.github.io/quotation_generator/auth/callback/`. The callback verifies the hash with `supabase.auth.verifyOtp()`, without needing the PKCE verifier from the browser that initiated registration. Keep that callback URL in the Supabase Auth redirect allow list.
+
+After saving the template, return to the app's **Sign in** tab, enter the pending account's email, and select **Resend confirmation email**. Use the newest message; older confirmation links may still use the previous template.
+
+References: [Supabase email template variables](https://supabase.com/docs/guides/auth/auth-email-templates), [PKCE signup flow](https://supabase.com/docs/guides/auth/passwords), and [resending signup confirmation](https://supabase.com/docs/reference/javascript/auth-resend).
