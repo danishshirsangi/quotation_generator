@@ -22,13 +22,13 @@ export default function LoginPage() {
       if (mode === "login") {
         const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
         if (authError) throw authError;
-        router.replace("/dashboard"); router.refresh();
+        router.replace("/dashboard/"); router.refresh();
       } else {
         const { data, error: authError } = await supabase.auth.signUp({
-          email, password, options: { emailRedirectTo: window.location.origin + "/auth/callback" },
+          email, password, options: { emailRedirectTo: window.location.origin + (process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/auth/callback/" },
         });
         if (authError) throw authError;
-        if (data.session) { router.replace("/dashboard"); router.refresh(); }
+        if (data.session) { router.replace("/dashboard/"); router.refresh(); }
         else setMessage("Account created. Check your email to confirm your address, then sign in.");
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
