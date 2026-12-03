@@ -394,7 +394,7 @@ export default function QuotationStudio({ userEmail }: Props) {
   async function signOut() {
     const supabase = createSupabaseClient();
     await supabase.auth.signOut();
-    window.location.href = "/login";
+    window.location.href = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/login/`;
   }
 
   const nav = [
@@ -497,6 +497,7 @@ export default function QuotationStudio({ userEmail }: Props) {
                             <td><button className="icon-button" title="Remove row" onClick={()=>removeItem(item.id)}><Trash2 size={14}/></button></td>
                           </tr>
                           {mismatch && <tr><td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b>{item.confidence !== null && item.confidence !== undefined ? ` · AI confidence ${Math.round(item.confidence*100)}%` : ""}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button>{item.handwrittenAmount !== null && item.handwrittenAmount !== undefined && <button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button>}<button className="secondary-button" onClick={()=>acceptAsEnteredAmount(item.id)}>Accept amount as entered</button></div></div></td></tr>}
+                          {view === "review" && !mismatch && calculated !== null && item.amount === null && <tr><td colSpan={6}><div className="review-issue">No amount was confidently extracted for this row. Quantity × rate gives <b>{formatINR(calculated)}</b>. Confirm before using it.<div style={{marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button></div></div></td></tr>}
                           {view === "review" && !mismatch && <tr><td colSpan={6}><button className={item.approved ? "secondary-button" : "primary-button"} onClick={()=>updateItem(item.id,{approved:!item.approved})}>{item.approved ? <Check size={13}/> : null}{item.approved ? "Reviewed" : "Mark row reviewed"}</button>{item.confidence !== null && item.confidence !== undefined && <span className="muted" style={{fontSize:10,marginLeft:8}}>AI confidence {Math.round(item.confidence*100)}%</span>}</td></tr>}
                         </Fragment>;
                       })}</tbody>
