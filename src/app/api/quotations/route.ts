@@ -12,6 +12,7 @@ const itemSchema = z.object({
   confidence: z.number().min(0).max(1).nullable().optional(),
   note: z.string().max(1000).optional(),
   approved: z.boolean().optional(),
+  discrepancyAcknowledged: z.boolean().optional(),
 });
 
 const quotationSchema = z.object({
@@ -59,6 +60,20 @@ export async function POST(request: Request) {
   }
 
   const quotation = parsed.data;
+  const incomplete = quotation.items.some(item =>
+    !item.plantName.trim() || item.quantity === null || item.rate === null || item.amount === null
+  );
+  const unreviewed = quotation.items.some(item => item.approved === false);
+  const unresolvedDiscrepancy = quotation.items.some(item => {
+    if (item.discrepancyAcknowledged) return false;
+    return item.quantity !== null && item.rate !== null && item.amount !== null
+      && Math.abs(item.quantity * item.rate - item.amount) > 0.009;
+  });
+  if (incomplete || unreviewed || unresolvedDiscrepancy) {
+    return NextResponse.json({
+      error: "Quotation has incomplete or unverified rows. Resolve every discrepancy and review all extracted values before saving."
+    }, { status: 400 });
+  }
   const plantSubtotal = quotation.items.reduce((sum, item) => sum + (item.amount ?? 0), 0);
   const total = Math.round((plantSubtotal + quotation.transport + Number.EPSILON) * 100) / 100;
 
