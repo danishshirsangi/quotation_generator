@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   poweredByHeader: false,
   basePath: isGitHubPages ? "/quotation_generator" : "",
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
