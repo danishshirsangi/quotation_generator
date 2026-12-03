@@ -37,7 +37,9 @@ export default function AuthCallbackPage() {
         });
         if (verifyError) throw verifyError;
         userProvider = String(data.user?.app_metadata?.provider ?? "email");
-        emailConfirmation = type === "signup";
+        // Hosted Supabase confirmation links commonly use type=email.
+        // Treat both supported signup verification labels as "confirm, then sign in".
+        emailConfirmation = type === "signup" || type === "email";
       } else if (code) {
         const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
         if (exchangeError) throw exchangeError;
