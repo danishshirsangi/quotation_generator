@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Leaf, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 
+function authCallbackUrl() {
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  return `${window.location.origin}${basePath}/auth/callback/`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -25,7 +31,7 @@ export default function LoginPage() {
         router.replace("/dashboard/"); router.refresh();
       } else {
         const { data, error: authError } = await supabase.auth.signUp({
-          email, password, options: { emailRedirectTo: window.location.origin + (process.env.NEXT_PUBLIC_BASE_PATH ?? "") + "/auth/callback/" },
+          email, password, options: { emailRedirectTo: authCallbackUrl() },
         });
         if (authError) throw authError;
         if (data.session) { router.replace("/dashboard/"); router.refresh(); }
@@ -33,6 +39,33 @@ export default function LoginPage() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
     finally { setBusy(false); }
+  }
+
+  async function resendConfirmation() {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      setError("Enter your email address above first.");
+      setMessage("");
+      return;
+    }
+
+    setResending(true);
+    setError("");
+    setMessage("");
+    try {
+      const supabase = createClient();
+      const { error: resendError } = await supabase.auth.resend({
+        type: "signup",
+        email: normalizedEmail,
+        options: { emailRedirectTo: authCallbackUrl() },
+      });
+      if (resendError) throw resendError;
+      setMessage("A new confirmation email has been requested. Check your inbox and spam folder.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not resend the confirmation email.");
+    } finally {
+      setResending(false);
+    }
   }
 
   return <main className="auth-shell"><section className="auth-card">
@@ -48,7 +81,17 @@ export default function LoginPage() {
       <label>Email address</label><div className="input-icon"><Mail size={17}/><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></div>
       <label>Password</label><div className="input-icon"><LockKeyhole size={17}/><input type="password" required minLength={6} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></div>
       {error && <p className="form-error">{error}</p>}{message && <p className="form-success">{message}</p>}
-      <button className="primary-button auth-submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18}/> : null}{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+      <button className="primary-button auth-submit" disabled={busy || resending}>{busy ? <LoaderCircle className="spin" size={18}/> : null}{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+      {mode === "login" && <button
+        type="button"
+        className="secondary-button"
+        style={{ width: "100%", marginTop: 8 }}
+        onClick={resendConfirmation}
+        disabled={busy || resending}
+      >
+        {resending ? <LoaderCircle className="spin" size={16}/> : null}
+        {resending ? "Sending confirmation..." : "Resend confirmation email"}
+      </button>}
     </form>
     <p className="auth-footnote">Your quotations and customer information are private to your account.</p>
   </section></main>;
