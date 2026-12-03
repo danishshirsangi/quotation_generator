@@ -80,7 +80,7 @@ begin
       raise exception 'Negative values are not permitted for plant: %', plant_name;
     end if;
 
-    if coalesce(item->>'approved', 'true') = 'false' then
+    if coalesce(item->>'approved', 'false') <> 'true' then
       raise exception 'Review and approve every plant row before saving: %', plant_name;
     end if;
 
