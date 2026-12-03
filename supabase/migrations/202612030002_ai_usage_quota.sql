@@ -21,7 +21,7 @@ create or replace function public.consume_ai_extraction(p_daily_limit integer de
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   current_user_id uuid := auth.uid();
