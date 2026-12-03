@@ -56,7 +56,7 @@ supabase secrets set GEMINI_MODEL=gemini-3.8-flash
 supabase functions deploy extract
 ```
 
-The function uses `verify_jwt = true`; do not turn this off. Supabase verifies the user JWT at the gateway, and the handler also calls `auth.getUser()` before processing the file. The client sends the user JWT in `Authorization` and the public project key in `apikey`. See [Supabase Authorization headers](https://supabase.com/docs/guides/functions/auth-headers) and [Edge Function security](https://supabase.com/docs/guides/functions/auth).
+The function uses `verify_jwt = false` because this project uses a modern `sb_publishable_...` API key. The gateway's built-in JWT verification is not compatible with that key format. The handler itself requires an `Authorization: Bearer <user access token>` header and calls `auth.getUser()` before processing the file; requests without a valid signed-in user are rejected. Do not remove this handler-level authentication. The client sends the publishable key in `apikey` and the signed-in user's access token in `Authorization`. See [Supabase API key migration](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys), [Authorization headers](https://supabase.com/docs/guides/functions/auth-headers), and [Edge Function security](https://supabase.com/docs/guides/functions/auth).
 
 The function accepts JPG, PNG, WEBP, and PDF files up to 12 MB. It verifies the file signature, enforces the daily account quota, and keeps the input in memory only. Gemini 3.8 Flash supports image and PDF inputs; model availability and pricing remain subject to Google's current API terms.
 
@@ -66,8 +66,10 @@ The function accepts JPG, PNG, WEBP, and PDF files up to 12 MB. It verifies the 
 2. Open **Settings → Secrets and variables → Actions** and create:
    - `NEXT_PUBLIC_SUPABASE_URL`: your Supabase Project URL.
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: your Supabase publishable key (recommended), or alternatively `NEXT_PUBLIC_SUPABASE_ANON_KEY` for an older project.
-3. In Supabase **Authentication → URL Configuration**, add:
-   - `https://danishshirsangi.github.io/quotation_generator/auth/callback/`
+3. In Supabase **Authentication → URL Configuration**:
+   - Set **Site URL** to `https://danishshirsangi.github.io/quotation_generator/`.
+   - Add `https://danishshirsangi.github.io/quotation_generator/auth/callback/` under **Redirect URLs**.
+   - For local development, also add `http://localhost:3000/auth/callback/`.
 4. Push to `mybranch`. The workflow runs type-checking, builds the static export, and deploys the `out/` folder.
 5. Once the workflow succeeds, visit:
 
@@ -94,4 +96,4 @@ GitHub Pages and Supabase have free tiers subject to their provider limits and p
 - Never place Gemini API keys or Supabase service-role keys in GitHub Actions frontend secrets or `.env.local`.
 - The Supabase publishable/anon key is public by design; RLS is the data-protection boundary.
 - The save RPC is the only permitted insert route for quotations; it validates row approval, amount reconciliation, totals, and the 10-record retention limit.
-- Keep JWT verification enabled on the extraction Edge Function.
+- Keep the extractor's handler-level user verification (`auth.getUser()`) in place. The gateway's `verify_jwt` is disabled solely for compatibility with the modern publishable-key header format.
