@@ -21,7 +21,7 @@ create or replace function public.consume_ai_extraction(p_daily_limit integer de
 returns boolean
 language plpgsql
 security definer
-set search_path = ''
+set search_path = public, pg_temp
 as $$
 declare
   current_user_id uuid := auth.uid();
@@ -32,8 +32,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  if p_daily_limit is distinct from 15 then
-    raise exception 'The daily extraction limit is fixed at 15';
+  if p_daily_limit < 1 or p_daily_limit > 100 then
+    raise exception 'Invalid extraction quota';
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(current_user_id::text || ':ai:' || current_day::text, 0));
