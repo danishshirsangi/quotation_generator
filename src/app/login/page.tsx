@@ -17,7 +17,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -50,26 +49,6 @@ export default function LoginPage() {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
     finally { setBusy(false); }
-  }
-
-  async function signInWithGoogle() {
-    setGoogleBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const supabase = createClient();
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: authCallbackUrl(),
-          queryParams: { prompt: "select_account" },
-        },
-      });
-      if (oauthError) throw oauthError;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Google sign-in could not be started.");
-      setGoogleBusy(false);
-    }
   }
 
   async function resendConfirmation() {
@@ -112,28 +91,18 @@ export default function LoginPage() {
       <label>Email address</label><div className="input-icon"><Mail size={17}/><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></div>
       <label>Password</label><div className="input-icon"><LockKeyhole size={17}/><input type="password" required minLength={6} autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></div>
       {error && <p className="form-error">{error}</p>}{message && <p className="form-success">{message}</p>}
-      <button className="primary-button auth-submit" disabled={busy || resending || googleBusy}>{busy ? <LoaderCircle className="spin" size={18}/> : null}{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+      <button className="primary-button auth-submit" disabled={busy || resending}>{busy ? <LoaderCircle className="spin" size={18}/> : null}{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
       {mode === "login" && <button
         type="button"
         className="secondary-button"
         style={{ width: "100%", marginTop: 8 }}
         onClick={resendConfirmation}
-        disabled={busy || resending || googleBusy}
+        disabled={busy || resending}
       >
         {resending ? <LoaderCircle className="spin" size={16}/> : null}
         {resending ? "Sending confirmation..." : "Resend confirmation email"}
       </button>}
     </form>
-    <div className="auth-divider"><span>OR</span></div>
-    <button
-      type="button"
-      className="google-button"
-      onClick={signInWithGoogle}
-      disabled={busy || resending || googleBusy}
-    >
-      {googleBusy ? <LoaderCircle className="spin" size={17}/> : <span className="google-mark" aria-hidden="true">G</span>}
-      {googleBusy ? "Connecting to Google..." : "Continue with Google"}
-    </button>
     <p className="auth-footnote">Your quotations and customer information are private to your account.</p>
   </section></main>;
 }
