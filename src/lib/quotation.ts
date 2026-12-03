@@ -6,6 +6,7 @@ export function lineCalculation(item: QuotationItem) {
 }
 
 export function itemHasDiscrepancy(item: QuotationItem) {
+  if (item.discrepancyAcknowledged) return false;
   const calculated = lineCalculation(item);
   return calculated !== null && item.amount !== null && Math.abs(calculated - item.amount) > 0.009;
 }
