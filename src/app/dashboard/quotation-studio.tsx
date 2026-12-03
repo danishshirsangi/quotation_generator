@@ -188,6 +188,7 @@ export default function QuotationStudio({ userEmail }: Props) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourcePreview, setSourcePreview] = useState("");
+  const [draggingFile, setDraggingFile] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const subtotal = useMemo(() => plantSubtotal(quotation.items), [quotation.items]);
@@ -264,10 +265,41 @@ export default function QuotationStudio({ userEmail }: Props) {
 
   function chooseFile(file: File | undefined) {
     if (!file) return;
-    setError(""); setWarnings([]);
-    setSourceFile(file);
+
+    const extension = file.name.toLowerCase().split(".").pop() ?? "";
+    const inferredTypes: Record<string, string> = {
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+      pdf: "application/pdf",
+    };
+    const supportedTypes = new Set(Object.values(inferredTypes));
+    const fileType = supportedTypes.has(file.type) ? file.type : inferredTypes[extension];
+
+    if (!fileType) {
+      setError("Unsupported file. Choose a JPG, PNG, WEBP image, or PDF.");
+      return;
+    }
+    if (file.size === 0) {
+      setError("This file is empty. Choose another document.");
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setError("This document is larger than 12 MB. Compress it or choose a smaller file.");
+      return;
+    }
+
+    const normalizedFile = file.type === fileType
+      ? file
+      : new File([file], file.name, { type: fileType, lastModified: file.lastModified });
+
+    setError("");
+    setWarnings([]);
+    setDraggingFile(false);
     if (sourcePreview) URL.revokeObjectURL(sourcePreview);
-    setSourcePreview(URL.createObjectURL(file));
+    setSourceFile(normalizedFile);
+    setSourcePreview(URL.createObjectURL(normalizedFile));
   }
 
   async function extractDocument() {
@@ -423,7 +455,11 @@ export default function QuotationStudio({ userEmail }: Props) {
       <main className="main-panel">
         <header className="topbar"><div className="topbar-title">SK Instant Landscape Gardening <ChevronRight size={13} style={{ display: "inline", verticalAlign: "middle" }}/> {view === "review" ? "AI verification" : nav.find(item => item.id === view)?.label || "Quotation editor"}</div><div className="topbar-right"><span className="pill">Personal workspace</span></div></header>
         <div className="content">
-          {error && <div className="review-issue" role="alert" style={{ display:"flex", justifyContent:"space-between", gap:10 }}><span><CircleAlert size={14} style={{ display:"inline", verticalAlign:"middle", marginRight:6 }}/>{error}</span><button className="icon-button" onClick={()=>setError("")}><X size={15}/></button></div>}
+          {error && <div className="review-issue app-error" role="alert"><span><CircleAlert size={14} style={{ display:"inline", verticalAlign:"middle", marginRight:6 }}/>{error}</span><button className="icon-button" aria-label="Dismiss message" onClick={()=>setError("")}><X size={15}/></button></div>}
+          <div className="mobile-retention-note" role="note">
+            <b>Your quotations are private to your account.</b>
+            <span>Only the latest 10 saved quotations are retained.</span>
+          </div>
 
           {view === "home" && <>
             <div className="page-heading"><div><div className="kicker">OVERVIEW</div><h1>Good to have you back.</h1><p>Create a polished landscaping quotation using handwriting extraction or manual entry.</p></div><button className="primary-button" onClick={newManual}><Plus size={16}/> New quotation</button></div>
@@ -443,17 +479,74 @@ export default function QuotationStudio({ userEmail }: Props) {
 
           {view === "ai" && <>
             <div className="page-heading"><div><div className="kicker">AI-ASSISTED ENTRY</div><h1>Upload handwritten notes</h1><p>Let AI read the document. You will verify every extracted value before generating a quotation.</p></div><button className="secondary-button" onClick={newManual}><FilePlus2 size={15}/> Enter manually instead</button></div>
-            <section className="panel">
-              <div className="panel-head"><div><h2>Source document</h2><p>Upload a clear photo, scan, or PDF of the handwritten plant list.</p></div><span className="pill neutral">Temporary processing</span></div>
-              <label className="upload-box" htmlFor="handwritten-upload">
-                <input ref={fileInput} id="handwritten-upload" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>chooseFile(e.target.files?.[0])}/>
-                <CloudUpload size={30} color="#366b50" style={{margin:"0 auto"}}/>
-                <h3>{sourceFile ? sourceFile.name : "Drag a document here or browse files"}</h3>
-                <p>JPG, PNG, WEBP or PDF · Maximum 12 MB</p>
-                <span className="secondary-button"><Upload size={14}/> Choose file</span>
+            <section className="panel upload-panel" aria-busy={busy}>
+              <div className="panel-head upload-panel-head">
+                <div><h2>Source document</h2><p>Upload a clear photo, scan, or PDF of the handwritten plant list.</p></div>
+                <span className="pill neutral">Temporary processing</span>
+              </div>
+              <label
+                className={draggingFile ? "upload-box is-dragging" : "upload-box"}
+                htmlFor="handwritten-upload"
+                data-dragging={draggingFile}
+                onDragOver={event => { event.preventDefault(); setDraggingFile(true); }}
+                onDragLeave={event => { event.preventDefault(); setDraggingFile(false); }}
+                onDrop={event => {
+                  event.preventDefault();
+                  setDraggingFile(false);
+                  chooseFile(event.dataTransfer.files?.[0]);
+                  if (fileInput.current) fileInput.current.value = "";
+                }}
+              >
+                <input
+                  ref={fileInput}
+                  id="handwritten-upload"
+                  className="upload-input"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                  aria-label="Choose a handwritten quotation image or PDF"
+                  onChange={event => {
+                    chooseFile(event.currentTarget.files?.[0]);
+                    event.currentTarget.value = "";
+                  }}
+                />
+                <span className="upload-icon"><CloudUpload size={30}/></span>
+                <span className="upload-copy">
+                  <strong>{sourceFile ? "Document selected" : "Choose your quotation document"}</strong>
+                  <span className="upload-file-name">{sourceFile ? sourceFile.name : "Drag and drop a file here, or browse from your device."}</span>
+                  <small id="upload-format-help">JPG, PNG, WEBP or PDF · Maximum 12 MB</small>
+                </span>
+                <span className="secondary-button upload-pick"><Upload size={14}/> {sourceFile ? "Choose another file" : "Browse files"}</span>
               </label>
-              {sourcePreview && <div style={{marginTop:16,display:"flex",gap:14,alignItems:"center"}}>{sourceFile?.type === "application/pdf" ? <div style={{width:130,height:118,border:"1px solid #e2e9e3",borderRadius:8,overflow:"hidden"}}><iframe src={sourcePreview} title="PDF source preview" style={{width:260,height:236,transform:"scale(.5)",transformOrigin:"top left",border:0}}/></div> : <img src={sourcePreview} alt="Handwritten source preview" style={{width:100,height:118,objectFit:"contain",border:"1px solid #e2e9e3",borderRadius:8,background:"#f8faf8"}}/>}<div><b style={{fontSize:12}}>Source preview</b><p className="muted" style={{fontSize:11}}>Keep this original visible while reviewing extracted plant names and figures.</p><button className="secondary-button" onClick={()=>{setSourceFile(null);setSourcePreview("");if(fileInput.current)fileInput.current.value="";}}><Trash2 size={13}/> Remove file</button></div></div>}
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginTop:18,flexWrap:"wrap"}}><span className="muted" style={{fontSize:11}}>The source file is processed for extraction and is not saved as quotation history.</span><button className="primary-button" disabled={!sourceFile || busy} onClick={extractDocument}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={15}/>} {busy ? "Extracting details..." : "Extract with AI"}</button></div>
+              {sourcePreview && sourceFile && (
+                <div className="source-preview-card">
+                  <div className="source-preview-head">
+                    <div className="source-preview-file">
+                      <span className="source-preview-label">SOURCE PREVIEW</span>
+                      <b title={sourceFile.name}>{sourceFile.name}</b>
+                      <small>{sourceFile.type === "application/pdf" ? "PDF document" : "Image document"} · {(sourceFile.size / (1024 * 1024)).toFixed(2)} MB</small>
+                    </div>
+                    <button className="secondary-button source-remove" type="button" onClick={() => {
+                      setSourceFile(null);
+                      setSourcePreview("");
+                      setWarnings([]);
+                      if (fileInput.current) fileInput.current.value = "";
+                    }}><Trash2 size={13}/> Remove</button>
+                  </div>
+                  <div className="source-preview-media">
+                    {sourceFile.type === "application/pdf"
+                      ? <iframe src={sourcePreview} title="PDF source preview" />
+                      : <img src={sourcePreview} alt="Handwritten source preview" />}
+                  </div>
+                  <p className="source-preview-help">Keep this original visible while reviewing extracted plant names and figures.</p>
+                </div>
+              )}
+              <div className="upload-submit-row">
+                <p className="muted upload-privacy-copy">Your document is processed for extraction and is not saved in quotation history.</p>
+                <button className="primary-button upload-submit" disabled={!sourceFile || busy} onClick={extractDocument}>
+                  {busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={15}/>}
+                  {busy ? "Extracting details…" : "Extract with AI"}
+                </button>
+              </div>
             </section>
             <div className="settings-note"><b>Human verification is required.</b> AI may misread handwriting. We will highlight low-confidence rows and amount mismatches, and will not silently correct handwritten figures.</div>
           </>}
@@ -462,7 +555,7 @@ export default function QuotationStudio({ userEmail }: Props) {
             <div className="page-heading"><div><div className="kicker">{view === "review" ? "REVIEW BEFORE GENERATING" : "QUOTATION BUILDER"}</div><h1>{view === "review" ? "Verify extracted information" : "Build your quotation"}</h1><p>{view === "review" ? "Check the values against the handwritten source. Resolve all issues and approve every row." : "Add customer details and plant items. The preview updates as you make changes."}</p></div><button className="secondary-button" onClick={()=>setView(view === "review" ? "ai" : "home")}><X size={14}/> Exit</button></div>
             {view === "review" && <section className="panel" style={{marginBottom:16}}>
               <div className="panel-head"><div><h2><Bot size={17} style={{display:"inline",verticalAlign:"middle",marginRight:7}}/>AI extraction review</h2><p>{sourceFile?.name || "Uploaded source"} · Please compare the transcription with the original handwriting.</p></div><span className={warnings.length || discrepancies.length ? "pill warn" : "pill"}>{warnings.length + discrepancies.length} issue(s) to check</span></div>
-              {sourcePreview && (sourceFile?.type === "application/pdf" ? <iframe src={sourcePreview} title="Original handwritten PDF" style={{width:"100%",height:300,border:"1px solid #e1e8e2",borderRadius:8,marginBottom:12}}/> : <img src={sourcePreview} alt="Original handwritten source" style={{maxHeight:210,maxWidth:"100%",objectFit:"contain",border:"1px solid #e1e8e2",borderRadius:8,marginBottom:12}}/>)}
+              {sourcePreview && (sourceFile?.type === "application/pdf" ? <iframe className="review-source-preview" src={sourcePreview} title="Original handwritten PDF"/> : <img className="review-source-preview" src={sourcePreview} alt="Original handwritten source"/>)}
               {warnings.map((warning,index)=><div className="review-issue" key={index}><CircleAlert size={14} style={{display:"inline",verticalAlign:"middle",marginRight:6}}/>{warning}</div>)}
               {!warnings.length && !discrepancies.length && <p className="form-success">No extraction warnings returned. Still verify each plant row against the original.</p>}
             </section>}
@@ -497,7 +590,6 @@ export default function QuotationStudio({ userEmail }: Props) {
                             <td><button className="icon-button" title="Remove row" onClick={()=>removeItem(item.id)}><Trash2 size={14}/></button></td>
                           </tr>
                           {mismatch && <tr><td colSpan={6}><div className="review-issue">Handwritten amount: <b>{formatINR(item.handwrittenAmount ?? item.amount ?? 0)}</b> · Calculated: <b>{formatINR(calculated ?? 0)}</b>{item.confidence !== null && item.confidence !== undefined ? ` · AI confidence ${Math.round(item.confidence*100)}%` : ""}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button>{item.handwrittenAmount !== null && item.handwrittenAmount !== undefined && <button className="secondary-button" onClick={()=>retainWrittenAmount(item.id)}>Keep handwritten amount</button>}<button className="secondary-button" onClick={()=>acceptAsEnteredAmount(item.id)}>Accept amount as entered</button></div></div></td></tr>}
-                          {view === "review" && !mismatch && calculated !== null && item.amount === null && <tr><td colSpan={6}><div className="review-issue">No amount was confidently extracted for this row. Quantity × rate gives <b>{formatINR(calculated)}</b>. Confirm before using it.<div style={{marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button></div></div></td></tr>}
                           {view === "review" && !mismatch && calculated !== null && item.amount === null && <tr><td colSpan={6}><div className="review-issue">No amount was confidently extracted for this row. Quantity × rate gives <b>{formatINR(calculated)}</b>. Confirm before using it.<div style={{marginTop:8}}><button className="secondary-button" onClick={()=>acceptCalculatedAmount(item.id)}>Use calculated amount</button></div></div></td></tr>}
                           {view === "review" && !mismatch && <tr><td colSpan={6}><button className={item.approved ? "secondary-button" : "primary-button"} onClick={()=>updateItem(item.id,{approved:!item.approved})}>{item.approved ? <Check size={13}/> : null}{item.approved ? "Reviewed" : "Mark row reviewed"}</button>{item.confidence !== null && item.confidence !== undefined && <span className="muted" style={{fontSize:10,marginLeft:8}}>AI confidence {Math.round(item.confidence*100)}%</span>}</td></tr>}
                         </Fragment>;
