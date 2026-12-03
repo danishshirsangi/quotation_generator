@@ -28,7 +28,10 @@ export default function DashboardPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (!session?.user) router.replace("/login/");
-      else setEmail(session.user.email ?? "");
+      else {
+        setEmail(session.user.email ?? "");
+        setChecking(false);
+      }
     });
 
     return () => {
@@ -38,12 +41,12 @@ export default function DashboardPage() {
   }, [router]);
 
   if (checking || email === null) {
-    return <main className="auth-shell"><section className="auth-card" style={{textAlign:"center"}}>
-      <div className="brand-mark" style={{margin:"0 auto 18px"}}><Leaf size={22}/></div>
+    return <main className="auth-shell"><section className="auth-card" style={{ textAlign: "center" }}>
+      <div className="brand-mark" style={{ margin: "0 auto 18px" }}><Leaf size={22} /></div>
       <h1>Loading workspace</h1><p className="muted auth-intro">Checking your secure sign-in…</p>
-      <LoaderCircle className="spin" size={20}/>
+      <LoaderCircle className="spin" size={20} />
     </section></main>;
   }
 
-  return <QuotationStudio userEmail={email}/>;
+  return <QuotationStudio userEmail={email} />;
 }
